@@ -6,7 +6,7 @@ Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-
 
 ## Watch the quickstart
 
-[![Watch the Red Hat × Intel Multi-Agent Quickstart video](docs/media/multi-agent-quickstart-poster.png)](docs/media/multi-agent-quickstart.mp4)
+[![Watch the two-minute Red Hat × Intel Multi-Agent Quickstart video](docs/media/multi-agent-quickstart-poster.png)](docs/media/multi-agent-quickstart.mp4)
 
 [Watch the video (MP4)](docs/media/multi-agent-quickstart.mp4) · [English captions (WebVTT)](docs/media/multi-agent-quickstart.vtt)
 
