@@ -313,6 +313,8 @@ curl -s -X POST http://localhost:8000/api/v1/workflow \
 
 ### Step 5: See semantic routing
 
+The [Praxis model routing video](https://github.com/jkershawrh/praxis-lab/tree/main/demo/ui) shows how a separate OpenShift lab uses llm-d-sc, Praxis, and MaaS to send live requests to CPU and Intel accelerator inference pools.
+
 With `workflow_type: "auto"` (the default), the orchestrator classifies the query's complexity before choosing a workflow:
 
 ```bash
