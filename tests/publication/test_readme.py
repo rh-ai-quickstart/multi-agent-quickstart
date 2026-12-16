@@ -201,3 +201,132 @@ class TestLinks:
                 continue
             target = ROOT / link
             assert target.exists(), f"Broken internal link: {link}"
+
+
+# ── Media gate ─────────────────────────────────────────────────────────
+# The README can embed a copy hosted outside the repo and pass every check
+# above, so these assertions pin the repo-local video, captions and poster and
+# the links that reach them. Tracked separately from the video delivery ticket.
+
+MEDIA_STEM = "multi-agent-quickstart"
+VIDEO_REF = f"docs/media/{MEDIA_STEM}.mp4"
+CAPTIONS_REF = f"docs/media/{MEDIA_STEM}.vtt"
+POSTER_REF = f"docs/media/{MEDIA_STEM}-poster.png"
+
+# Floors, not exact sizes: enough to reject an empty file, a truncated
+# placeholder or a 1x1 PNG, loose enough that a re-encode does not break this.
+MEDIA_FLOORS = {
+    VIDEO_REF: 200_000,
+    CAPTIONS_REF: 400,
+    POSTER_REF: 10_000,
+}
+
+
+def _media_path(ref):
+    return ROOT / ref
+
+
+def _readme_targets(readme_text):
+    """Every link and image target in the README, relative or absolute."""
+    targets = re.findall(r"\]\(\s*([^)\s]+?)\s*\)", readme_text)
+    targets += re.findall(r'src="([^"]+)"', readme_text)
+    return [t[2:] if t.startswith("./") else t for t in targets]
+
+
+class TestMediaArtifacts:
+    """The repo owns the video, its captions and a poster, and they are real."""
+
+    def test_media_files_exist(self):
+        for ref in MEDIA_FLOORS:
+            assert _media_path(ref).is_file(), f"Missing media file: {ref}"
+
+    def test_media_files_are_non_empty(self):
+        for ref, floor in MEDIA_FLOORS.items():
+            path = _media_path(ref)
+            assert path.is_file(), f"Missing media file: {ref}"
+            size = path.stat().st_size
+            assert size >= floor, f"{ref} is {size} bytes, expected at least {floor}"
+
+    def test_video_is_an_mp4(self):
+        assert _media_path(VIDEO_REF).is_file(), f"Missing media file: {VIDEO_REF}"
+        header = _media_path(VIDEO_REF).read_bytes()[:12]
+        assert header[4:8] == b"ftyp", f"{VIDEO_REF} has no MP4 ftyp box"
+
+    def test_captions_are_webvtt(self):
+        assert _media_path(CAPTIONS_REF).is_file(), f"Missing media file: {CAPTIONS_REF}"
+        text = _media_path(CAPTIONS_REF).read_text(errors="ignore").lstrip("\ufeff")
+        assert text.startswith("WEBVTT"), f"{CAPTIONS_REF} is not a WEBVTT file"
+        assert "-->" in text, f"{CAPTIONS_REF} contains no cue timings"
+
+    def test_poster_is_a_real_png(self):
+        import struct
+
+        assert _media_path(POSTER_REF).is_file(), f"Missing media file: {POSTER_REF}"
+        with _media_path(POSTER_REF).open("rb") as fh:
+            header = fh.read(24)
+        assert header[:8] == b"\x89PNG\r\n\x1a\n", f"{POSTER_REF} is not a valid PNG"
+        width, height = struct.unpack(">II", header[16:24])
+        assert width >= 200 and height >= 150, (
+            f"{POSTER_REF} is {width}x{height} -- likely a placeholder"
+        )
+
+
+class TestReadmeMediaLinks:
+    """The README points at those three files, at paths that resolve."""
+
+    def test_readme_links_the_video(self, readme_text):
+        targets = _readme_targets(readme_text)
+        assert VIDEO_REF in targets, f"README does not link the video at {VIDEO_REF}"
+        assert _media_path(VIDEO_REF).is_file(), (
+            f"README links {VIDEO_REF} but the path does not resolve in the repo"
+        )
+
+    def test_readme_links_the_captions(self, readme_text):
+        targets = _readme_targets(readme_text)
+        assert CAPTIONS_REF in targets, f"README does not link the captions at {CAPTIONS_REF}"
+        assert _media_path(CAPTIONS_REF).is_file(), (
+            f"README links {CAPTIONS_REF} but the path does not resolve in the repo"
+        )
+
+    def test_readme_references_the_poster(self, readme_text):
+        targets = _readme_targets(readme_text)
+        assert POSTER_REF in targets, (
+            f"README does not reference the poster at {POSTER_REF}; the video is "
+            "announced with a poster image, so the page should show it"
+        )
+        assert _media_path(POSTER_REF).is_file(), (
+            f"README references {POSTER_REF} but the path does not resolve in the repo"
+        )
+
+    def test_poster_has_descriptive_alt_text(self, readme_text):
+        match = re.search(
+            r"!\[([^\]]*)\]\(\s*" + re.escape(POSTER_REF) + r"\s*\)", readme_text
+        )
+        assert match, f"README does not render the poster as an image: {POSTER_REF}"
+        alt = match.group(1).strip()
+        assert alt, "Poster image has empty alt text"
+        assert alt.lower() not in ("image", "poster", "screenshot", "video"), (
+            f"Poster alt text is not descriptive: '{alt}'"
+        )
+
+    def test_poster_is_the_video_click_target_or_sits_beside_it(self, readme_text):
+        click_target = re.search(
+            r"\[!\[[^\]]*\]\(\s*"
+            + re.escape(POSTER_REF)
+            + r"\s*\)\]\(\s*"
+            + re.escape(VIDEO_REF)
+            + r"\s*\)",
+            readme_text,
+        )
+        if click_target:
+            return
+        lines = readme_text.splitlines()
+        poster_lines = [i for i, line in enumerate(lines) if POSTER_REF in line]
+        video_lines = [i for i, line in enumerate(lines) if VIDEO_REF in line]
+        assert poster_lines, f"README does not reference the poster {POSTER_REF}"
+        assert video_lines, f"README does not reference the video {VIDEO_REF}"
+        distance = min(abs(p - v) for p in poster_lines for v in video_lines)
+        assert distance <= 3, (
+            f"The poster is {distance} lines from the video link; make it the "
+            "video's click target or put it beside the link"
+        )
