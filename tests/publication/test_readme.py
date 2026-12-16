@@ -230,7 +230,7 @@ def _readme_targets(readme_text):
     """Every link and image target in the README, relative or absolute."""
     targets = re.findall(r"\]\(\s*([^)\s]+?)\s*\)", readme_text)
     targets += re.findall(r'src="([^"]+)"', readme_text)
-    return [t[2:] if t.startswith("./") else t for t in targets]
+    return [t.removeprefix("./") for t in targets]
 
 
 class TestMediaArtifacts:
